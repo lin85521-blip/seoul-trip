@@ -146,6 +146,12 @@ h2{font-size:21px;font-weight:600;margin:0;letter-spacing:-.01em}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{border:0;background:var(--card);border-radius:999px;padding:6px 13px;font-size:13.5px;display:inline-flex;align-items:center;gap:7px;color:var(--muted)}
 .chip.on{color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.chip.pick{position:relative;background:var(--sunk);cursor:pointer;font-size:13px;padding:6px 11px}.chip.pick.on{background:var(--pink);color:var(--pink-ink);box-shadow:inset 0 0 0 1.5px var(--pink-ink)}
+.chip.pick input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.chip.pick:focus-within{outline:2px solid var(--link);outline-offset:2px}
+.pickbox{max-height:280px;overflow:auto;background:var(--card);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.pickday{font-size:12.5px;color:var(--muted);font-weight:600;margin-top:4px}
+.row .buy{font-size:12.5px;color:var(--pink-ink);background:var(--pink);border-radius:10px;padding:4px 9px;margin-top:6px;display:inline-block;overflow-wrap:anywhere}
+.plinks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.plink{border:0;font-size:12.5px;border-radius:999px;padding:5px 11px;background:var(--pink);color:var(--pink-ink);font-weight:600;text-align:left}
+.grp-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;background:none;border:0;padding:0;text-align:left;color:inherit}.grp-h .eyebrow{color:var(--ink);font-weight:600}
 
 /* day blocks */
 .day-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
@@ -267,10 +273,10 @@ const CATS={sight:{label:"景點",c:"--c-sight"},food:{label:"美食",c:"--c-foo
 const AREAS=[["弘大・延南洞",37.5565,126.9237],["明洞",37.5636,126.9850],["首爾站",37.5547,126.9707],["東大門",37.5665,127.0092],["鍾路・仁寺洞",37.5735,126.9860],["聖水洞",37.5446,127.0557],["江南",37.4979,127.0276],["汝矣島",37.5219,126.9245]];
 const TABS=[["home","總覽",'<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>'],["plan","行程",'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'],["fab","新增",'<path d="M12 5v14M5 12h14"/>'],["spots","景點",'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle class="nofill" cx="12" cy="9.5" r="2.4"/>'],["list","清單",'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>']];
 
-const S={tab:"home",places:[],items:[],expenses:[],flights:[],routes:[],notes:[],meta:{},canWrite:true,spotGroup:"area",mapCats:new Set(Object.keys(CATS)),areaOff:new Set(),listSeg:"prep",planSeg:"days",homeDay:0,sel:null,loaded:false};
+const S={tab:"home",places:[],items:[],expenses:[],flights:[],routes:[],notes:[],meta:{},canWrite:true,spotGroup:"area",mapCats:new Set(Object.keys(CATS)),areaOff:new Set(),listSeg:"prep",shopGroup:"place",planSeg:"days",homeDay:0,sel:null,loaded:false};
 /* 舊的分頁名稱（動線、須知）現在是行程、清單裡的子分頁 */
 function goTab(t){if(t==="route"){S.tab="plan";S.planSeg="route"}else if(t==="info"){S.tab="list";S.listSeg="info"}else if(t==="map"||t==="spots")S.tab="spots";else if(t==="split"){S.tab="list";S.listSeg="split"}else if(["home","plan","list"].includes(t))S.tab=t}
-try{const t=localStorage.getItem("trip.tab");if(t)goTab(t);const ls=localStorage.getItem("trip.listSeg");if(ls)S.listSeg=ls}catch(e){}
+try{const t=localStorage.getItem("trip.tab");if(t)goTab(t);const ls=localStorage.getItem("trip.listSeg");if(ls)S.listSeg=ls;const sgp=localStorage.getItem("trip.shopGroup");if(sgp)S.shopGroup=sgp}catch(e){}
 if(location.hash)goTab(location.hash.slice(1));
 
 const $=s=>document.querySelector(s);
@@ -377,7 +383,13 @@ function qFlight(f){
 }
 /* ---------- plan ---------- */
 function sortDay(a,b){return (a.time||"99")<(b.time||"99")?-1:(a.time||"99")>(b.time||"99")?1:(a.order||0)-(b.order||0)}
-function placeRow(p,showTime=true){const c=CATS[p.cat]||CATS.sight;return `<div class="row" data-open="places:${p.id}">${showTime?`<span class="time">${esc(p.time||"—")}</span>`:""}<span class="swatch" style="background:var(${c.c})"></span><div class="body"><button class="rowbtn" data-open="places:${p.id}"><div class="t1">${esc(p.name)}${p.nameKo?` <span class="ko muted small">${esc(p.nameKo)}</span>`:""}</div><div class="t2">${esc(c.label)}${p.area?"・"+esc(p.area):""}${p.note?"・"+esc(p.note):""}</div></button>${linkRow(p.links||p.url)}</div></div>`}
+/* 購物清單和行程的連結：items.placeIds 存地點 id，用逗號分開；沒填就是「路過就買」 */
+const placeById=id=>S.places.find(p=>p.id===id);
+const pidsOf=i=>String(i.placeIds||"").split(",").map(x=>x.trim()).filter(id=>id&&placeById(id));
+const itemsAt=pid=>S.items.filter(i=>i.kind==="shop"&&pidsOf(i).includes(pid));
+function whenOf(p){const d=dayOf(p);return d?d.d+(p.time?" "+p.time:""):"未排"}
+function buyLine(p){const its=itemsAt(p.id);if(!its.length)return "";const left=its.filter(i=>!i.done);return `<div class="buy">🛍 ${left.length?`要買 ${left.length} 項：${esc(left.map(i=>i.text).join("、"))}`:`${its.length} 項都買好了 ✓`}</div>`}
+function placeRow(p,showTime=true){const c=CATS[p.cat]||CATS.sight;return `<div class="row" data-open="places:${p.id}">${showTime?`<span class="time">${esc(p.time||"—")}</span>`:""}<span class="swatch" style="background:var(${c.c})"></span><div class="body"><button class="rowbtn" data-open="places:${p.id}"><div class="t1">${esc(p.name)}${p.nameKo?` <span class="ko muted small">${esc(p.nameKo)}</span>`:""}</div><div class="t2">${esc(c.label)}${p.area?"・"+esc(p.area):""}${p.note?"・"+esc(p.note):""}</div>${buyLine(p)}</button>${linkRow(p.links||p.url)}</div></div>`}
 function vPlan(){
   return `${loadingNote()}${segBar([["days","每日行程"],["route","乘車動線"]],S.planSeg,"data-pseg")}${S.planSeg==="route"?vRoute():vDays()}`;
 }
@@ -399,7 +411,7 @@ const areaOf=p=>String(p.area||"").trim()||NO_AREA;
 const dayOf=p=>p.day&&p.day!="0"?DAYS[+p.day-1]:null;
 function sortSpot(a,b){return ((dayOf(a)?.n)||9)-((dayOf(b)?.n)||9)||sortDay(a,b)}
 function spotRow(p){const c=CATS[p.cat]||CATS.sight;const d=dayOf(p);const sub=S.spotGroup==="area"?c.label:areaOf(p);
-  return `<div class="row" data-open="places:${p.id}"><span class="swatch" style="background:var(${c.c})"></span><div class="body"><button class="rowbtn" data-open="places:${p.id}"><div class="t1">${esc(p.name)}${p.nameKo?` <span class="ko muted small">${esc(p.nameKo)}</span>`:""}</div><div class="t2">${esc(sub)}${p.note?"・"+esc(p.note):""}</div></button>${linkRow(p.links||p.url)}</div><span class="pill ${d?"ok":"todo"}">${d?d.d+(p.time?" "+esc(p.time):""):"未排"}</span></div>`}
+  return `<div class="row" data-open="places:${p.id}"><span class="swatch" style="background:var(${c.c})"></span><div class="body"><button class="rowbtn" data-open="places:${p.id}"><div class="t1">${esc(p.name)}${p.nameKo?` <span class="ko muted small">${esc(p.nameKo)}</span>`:""}</div><div class="t2">${esc(sub)}${p.note?"・"+esc(p.note):""}</div>${buyLine(p)}</button>${linkRow(p.links||p.url)}</div><span class="pill ${d?"ok":"todo"}">${d?d.d+(p.time?" "+esc(p.time):""):"未排"}</span></div>`}
 function vSpots(){
   const byArea=S.spotGroup==="area";
   const areas=(()=>{const m=new Map();S.places.forEach(p=>{const a=areaOf(p);m.set(a,(m.get(a)||0)+1)});return [...m].sort((x,y)=>(x[0]===NO_AREA)-(y[0]===NO_AREA)||y[1]-x[1]).map(x=>x[0])})();
@@ -459,22 +471,27 @@ function vList(){
     top=`<div class="bignum"><div class="n">${done}<small> / ${arr.length}</small></div><p>出發前的準備，一項一項打勾吧。</p></div>
     ${rows.length?`<div class="card" style="margin-top:22px"><div class="sec-h" style="margin:0;align-items:flex-start"><div class="cardh"><b>分類進度</b><span class="small muted">每一類完成了多少</span></div><button class="seeall" data-w data-edit-meta="groups" style="color:var(--link)">編輯分類</button></div>${pbars(rows)}</div>`:""}`;
     const open=groups.filter(g=>arr.some(i=>!i.done&&(i.group||"其他")===g));
-    body=open.map(g=>`<div class="eyebrow">${esc(g)}</div><div class="list">${arr.filter(i=>!i.done&&(i.group||"其他")===g).map(itemRow).join("")}</div>`).join("")+(done?`<div class="eyebrow">已完成・${done}</div><div class="list">${arr.filter(i=>i.done).map(itemRow).join("")}</div>`:"");
+    body=open.map(g=>`<div class="eyebrow">${esc(g)}</div><div class="list">${arr.filter(i=>!i.done&&(i.group||"其他")===g).map(i=>itemRow(i)).join("")}</div>`).join("")+(done?`<div class="eyebrow">已完成・${done}</div><div class="list">${arr.filter(i=>i.done).map(i=>itemRow(i)).join("")}</div>`:"");
   }else{
     const sum=w=>arr.filter(i=>w==="all"||i.who===w).reduce((a,i)=>a+(+i.price||0)*(+i.qty||1),0);
     top=`<div class="bignum"><div class="n">${fmtK(sum("all"))}</div><p>購物預算合計・約 ${fmtT(sum("all")/rate())}</p></div>
     <div class="card" style="margin-top:22px"><div class="total"><span>${esc(names().a)}</span><span class="mono">${fmtK(sum("a"))}・${fmtT(sum("a")/rate())}</span></div><div class="total"><span>${esc(names().b)}</span><span class="mono">${fmtK(sum("b"))}・${fmtT(sum("b")/rate())}</span></div><div class="total"><span>一起</span><span class="mono">${fmtK(sum("both"))}・${fmtT(sum("both")/rate())}</span></div></div>`;
-    body=`<div class="list">${arr.map(itemRow).join("")}</div>`;
+    if(S.shopGroup==="place"){
+      const pids=[...new Set(arr.flatMap(pidsOf))].map(placeById).sort(sortSpot);
+      const free=arr.filter(i=>!pidsOf(i).length);
+      body=pids.map(p=>{const its=arr.filter(i=>pidsOf(i).includes(p.id));const left=its.filter(i=>!i.done).length;return `<button class="grp-h" data-open="places:${p.id}"><span class="eyebrow">📍 ${esc(whenOf(p))}・${esc(p.name)}</span><span class="small muted">${left?"還有 "+left+" 項":"都買好了"}</span></button><div class="list">${its.map(i=>itemRow(i,p.id)).join("")}</div>`}).join("")
+        +(free.length?`<div class="grp-h"><span class="eyebrow">沒指定地點・路過就買</span><span class="small muted">${free.filter(i=>!i.done).length} 項</span></div><div class="list">${free.map(i=>itemRow(i)).join("")}</div>`:"");
+    }else body=`<div class="list">${arr.map(i=>itemRow(i)).join("")}</div>`;
   }
   return `${loadingNote()}${seg}${top}
-  <section class="sec"><div class="sec-h"><h2>${S.listSeg==="prep"?"待辦":"想買的東西"}</h2><span class="small muted">完成 ${done} / ${arr.length}</span></div>${arr.length?body:`<div class="empty">清單是空的。</div>`}</section>
+  <section class="sec"><div class="sec-h"><h2>${S.listSeg==="prep"?"待辦":"想買的東西"}</h2><span class="small muted">完成 ${done} / ${arr.length}</span></div>${S.listSeg==="shop"?`<div style="margin-bottom:12px">${segBar([["place","依地點"],["all","全部"]],S.shopGroup,"data-shopgroup")}</div>`:""}${arr.length?body:`<div class="empty">清單是空的。</div>`}</section>
   <button class="cta" data-w data-new="items" data-kind="${S.listSeg}">${S.listSeg==="prep"?"新增準備項目":"新增想買的東西"}</button>`;
 }
 /* 行前準備的分類：存在設定的 prepGroups（一行一個）。還沒設定過就用項目現有的分類。 */
 function prepGroups(){const seen=[...new Set(S.items.filter(i=>i.kind==="prep").sort((a,b)=>(a.order||0)-(b.order||0)).map(i=>i.group||"其他"))];
   const m=String(S.meta.prepGroups||"").split("\n").map(x=>x.trim()).filter(Boolean);const list=m.length?m:seen;return [...list,...seen.filter(g=>!list.includes(g))]}
-function itemRow(i){const sub=i.kind==="shop"?[whoLabel(i.who),i.where,i.price?fmtK(i.price)+(i.qty>1?" × "+i.qty:"")+"（"+fmtT((+i.price)*(+i.qty||1)/rate())+"）":"",i.note].filter(Boolean).join("・"):[whoLabel(i.who),i.note].filter(Boolean).join("・");
-  return `<div class="row ${i.done?"done":""}"><button class="chk ${i.done?"on":""}" data-toggle="${i.id}" aria-label="${i.done?"取消完成":"標記完成"}" ${S.canWrite?"":"disabled"}></button><div class="body"><button class="rowbtn" data-open="items:${i.id}"><div class="t1">${esc(i.text)}</div>${sub?`<div class="t2">${esc(sub)}</div>`:""}</button>${linkRow(i.links)}</div></div>`}
+function itemRow(i,here){const pl=i.kind==="shop"?pidsOf(i).map(placeById):[];const sub=i.kind==="shop"?[whoLabel(i.who),pl.length?"":i.where,i.price?fmtK(i.price)+(i.qty>1?" × "+i.qty:"")+"（"+fmtT((+i.price)*(+i.qty||1)/rate())+"）":"",i.note].filter(Boolean).join("・"):[whoLabel(i.who),i.note].filter(Boolean).join("・");
+  return `<div class="row ${i.done?"done":""}"><button class="chk ${i.done?"on":""}" data-toggle="${i.id}" aria-label="${i.done?"取消完成":"標記完成"}" ${S.canWrite?"":"disabled"}></button><div class="body"><button class="rowbtn" data-open="items:${i.id}"><div class="t1">${esc(i.text)}</div>${sub?`<div class="t2">${esc(sub)}</div>`:""}</button>${pl.filter(p=>p.id!==here).length?`<div class="plinks">${here?`<span class="small muted" style="align-self:center">也可以在</span>`:""}${pl.filter(p=>p.id!==here).map(p=>`<button class="plink" data-open="places:${p.id}">📍 ${esc(whenOf(p))}・${esc(p.name)}</button>`).join("")}</div>`:""}${linkRow(i.links)}</div></div>`}
 
 /* ---------- info ---------- */
 function vInfo(){const ns=S.notes.slice().sort((a,b)=>(a.order||0)-(b.order||0));
@@ -529,7 +546,7 @@ const FORMS={
   places:{title:"地點",fields:[["name","名稱","text",{req:1}],["nameKo","韓文名稱（搜尋地圖、給司機看）","text"],["cat","類別","select",{opts:Object.entries(CATS).map(([k,v])=>[k,v.label])}],["area","區域","text",{ph:"例：聖水洞",hint:"同一區寫法一致，「景點」分頁才會分在同一組。",dl:()=>[...new Set(S.places.map(p=>String(p.area||"").trim()).filter(Boolean))]}],["coords","座標","text",{ph:"37.5446, 127.0557",hint:"在 Google 地圖長按該地點會出現座標，複製貼上即可；貼 Google 地圖網址也行。有座標才會出現導航按鈕。"}],["day","排在哪一天","select",{opts:DAYOPTS}],["time","時間","time"],["note","備註","textarea",{ph:"營業時間、公休日、要不要預約…"}],["links","連結（一行一個）","textarea",{ph:"推薦影片 https:\/\/youtu.be/…\nhttps:\/\/blog.naver.com/…",hint:"網址前面可以寫名稱；沒寫會自動顯示網站名稱，例如 YouTube。"}]]},
   flights:{title:"航班",fields:[["leg","去程或回程","select",{opts:[["去程","去程"],["回程","回程"]]}],["who","誰的航班","select",{opts:WHO}],["from","出發機場代碼","text",{ph:"KHH"}],["to","抵達機場代碼","text",{ph:"GMP"}],["date","日期","text",{ph:"12/12"}],["airline","航空公司","text"],["no","航班編號","text"],["dep","起飛時間","time"],["arr","抵達時間（當地）","time"],["status","狀態","select",{opts:[["todo","未購票"],["booked","已購票"]]}],["note","備註（訂位代號、行李額度）","textarea"]]},
   routes:{title:"路線",fields:[["from","從","text",{req:1}],["to","到","text",{req:1}],["day","哪一天","select",{opts:[["0","常用路線"],...DAYS.map(d=>[String(d.n),`${d.d} ${d.w}`])]}],["mode","交通方式","text",{ph:"地鐵 5 號線"}],["steps","步驟","textarea",{ph:"仁川機場站 搭機場鐵路往首爾站…\n在 ○○ 站 3 號出口出站"}],["mins","大約幾分鐘","text"],["cost","大約多少錢","text"],["note","備註","text"]]},
-  items:{title:"項目",fields:[["text","內容","text",{req:1}],["who","誰負責／誰要買","select",{opts:WHO}],["group","分類","select",{opts:()=>prepGroups().map(g=>[g,g]),only:"prep",hint:"要新的分類，到「分類進度」旁邊按「編輯分類」。"}],["where","在哪買","text",{only:"shop"}],["price","單價（韓元）","number",{only:"shop"}],["qty","數量","number",{only:"shop"}],["note","備註","text"],["links","連結（一行一個）","textarea",{ph:"推薦影片 https:\/\/youtu.be/…\nhttps:\/\/blog.naver.com/…",hint:"網址前面可以寫名稱；沒寫會自動顯示網站名稱，例如 YouTube。"}]]},
+  items:{title:"項目",fields:[["text","內容","text",{req:1}],["who","誰負責／誰要買","select",{opts:WHO}],["group","分類","select",{opts:()=>prepGroups().map(g=>[g,g]),only:"prep",hint:"要新的分類，到「分類進度」旁邊按「編輯分類」。"}],["placeIds","在哪個行程買（可複選）","places",{only:"shop",hint:"不選＝沒有固定地點，路過就買（例如便利商店、路邊咖啡廳）。"}],["where","在哪買（文字）","text",{only:"shop",ph:"例：便利商店、藥局",hint:"沒有連結行程時，寫在這裡提醒自己。"}],["price","單價（韓元）","number",{only:"shop"}],["qty","數量","number",{only:"shop"}],["note","備註","text"],["links","連結（一行一個）","textarea",{ph:"推薦影片 https:\/\/youtu.be/…\nhttps:\/\/blog.naver.com/…",hint:"網址前面可以寫名稱；沒寫會自動顯示網站名稱，例如 YouTube。"}]]},
   notes:{title:"筆記",fields:[["title","標題","text",{req:1}],["tag","標籤","select",{opts:[["","無"],["待確認","待確認"],["已確認","已確認"],["小知識","小知識"]]}],["body","內容","textarea"],["links","連結（一行一個）","textarea",{ph:"推薦影片 https:\/\/youtu.be/…\nhttps:\/\/blog.naver.com/…",hint:"網址前面可以寫名稱；沒寫會自動顯示網站名稱，例如 YouTube。"}]]},
   expenses:{title:"帳目",fields:[["title","花在什麼","text",{req:1,ph:"例：烤肉晚餐"}],["amount","金額","number",{req:1}],["cur","幣別","select",{opts:[["KRW","韓元 ₩"],["TWD","台幣 NT$"]]}],["payer","誰付的","select",{opts:()=>[["a",names().a],["b",names().b]]}],["split","怎麼分","select",{opts:SPLITS}],["day","哪一天","select",{opts:[["0","出發前・其他"],...DAYS.map(d=>[String(d.n),`${d.d} ${d.w}`])]}],["note","備註","text"]]},
 };
@@ -548,15 +565,19 @@ function openSheet(type,id,preset={}){
   const ro=!S.canWrite;
   const html=fields.map(([k,l,t,o={}])=>{const v=cur[k]??(t==="number"&&k==="qty"?1:"");const idf="f_"+k;
     let inp;if(t==="select"){const opts=typeof o.opts==="function"?o.opts():o.opts;inp=`<select id="${idf}" ${ro?"disabled":""}>${opts.map(([ov,ol])=>`<option value="${esc(ov)}" ${String(v)===String(ov)?"selected":""}>${esc(ol)}</option>`).join("")}</select>`}
+    else if(t==="places"){const sel=new Set(pidsOf(cur));const grp=[...DAYS.map(d=>[d.d+" "+d.w,S.places.filter(p=>p.day==d.n)]),["還沒排",S.places.filter(p=>!dayOf(p))]].map(([g,ps])=>[g,ps.filter(p=>p.cat!=="move"||sel.has(p.id)).sort(sortDay)]).filter(g=>g[1].length);
+      inp=`<div class="pickbox" id="${idf}">${grp.map(([g,ps])=>`<div class="pickday">${esc(g)}</div><div class="chips">${ps.map(p=>`<label class="chip pick ${sel.has(p.id)?"on":""}"><input type="checkbox" name="placeIds" value="${p.id}" ${sel.has(p.id)?"checked":""} ${ro?"disabled":""}>${p.time?esc(p.time)+" ":""}${esc(p.name)}</label>`).join("")}</div>`).join("")}</div>`}
     else if(t==="textarea")inp=`<textarea id="${idf}" placeholder="${esc(o.ph||"")}" ${ro?"readonly":""}>${esc(v)}</textarea>`;
     else inp=`<input id="${idf}" type="${t==="number"?"text":t}" ${t==="number"?'inputmode="decimal"':""} value="${esc(v)}" placeholder="${esc(o.ph||"")}" ${ro?"readonly":""} ${o.dl?`list="dl_${k}"`:""}>${o.dl?`<datalist id="dl_${k}">${o.dl().map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`:""}`;
     if(o.move&&!ro)inp=`<div class="mvrow">${inp}<button type="button" class="mvb" data-mv="-1" aria-label="往上移">↑</button><button type="button" class="mvb" data-mv="1" aria-label="往下移">↓</button></div>`;
     return `<div class="field"><label for="${idf}">${esc(l)}</label>${inp}${o.hint?`<div class="hint">${esc(o.hint)}</div>`:""}</div>`}).join("");
-  const extra=isMeta&&id==="groups"?`<p class="small muted" style="margin:0 0 4px">按 ↑ ↓ 調整順序。直接改名稱，裡面的項目會跟著改；清空就是刪除，裡面的項目會移到「其他」。</p>`:type==="places"&&id&&cur.name?`<div class="field"><label>導航與地圖</label>${mapLinks(cur,true)}</div>`:"";
+  const extra=isMeta&&id==="groups"?`<p class="small muted" style="margin:0 0 4px">按 ↑ ↓ 調整順序。直接改名稱，裡面的項目會跟著改；清空就是刪除，裡面的項目會移到「其他」。</p>`:type==="places"&&id&&cur.name?`<div class="field"><label>導航與地圖</label>${mapLinks(cur,true)}</div>${placeBuy(id,ro)}`:"";
   $("#sheetRoot").innerHTML=`<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(def.title)}"><div class="in"><div class="grab"></div><h2>${id||isMeta?(ro?"":"編輯")+def.title:"新增"+def.title}</h2>${extra}<form id="sheetForm" class="list" style="gap:12px">${html}
   <div class="bar">${id&&!isMeta&&!ro?`<button type="button" class="btn danger" id="delBtn">刪除</button>`:"<span></span>"}<span style="display:flex;gap:8px"><button type="button" class="btn" data-close>${ro?"關閉":"取消"}</button>${ro?"":`<button type="submit" class="btn primary">儲存</button>`}</span></div></form></div></div>`;
   const first=$("#sheetForm input,#sheetForm select");if(first&&!id&&!isMeta)setTimeout(()=>first.focus(),60);
 }
+function placeBuy(pid,ro){const its=itemsAt(pid).sort((a,b)=>(a.done?1:0)-(b.done?1:0)||(a.order||0)-(b.order||0));
+  return `<div class="field"><label>🛍 在這裡要買</label>${its.length?`<div class="list">${its.map(i=>`<div class="row ${i.done?"done":""}" style="background:var(--sunk)"><button class="chk ${i.done?"on":""}" data-toggle="${i.id}" aria-label="${i.done?"取消完成":"標記完成"}" ${ro?"disabled":""}></button><div class="body"><button class="rowbtn" data-open="items:${i.id}"><div class="t1">${esc(i.text)}</div><div class="t2">${esc([whoLabel(i.who),i.price?fmtK(i.price)+(i.qty>1?" × "+i.qty:""):"",i.note].filter(Boolean).join("・"))}</div></button></div></div>`).join("")}</div>`:`<div class="small muted">還沒有連結購物清單。</div>`}${ro?"":`<button type="button" class="btn" data-new="items" data-kind="shop" data-pid="${pid}" style="margin-top:8px">＋ 新增要在這裡買的東西</button>`}</div>`}
 function metaForm(which){
   if(which==="stay")return{title:"住宿",fields:[["stayName","住宿名稱","text"],["stayKo","韓文名稱","text"],["stayAddr","地址（韓文最好，給司機看）","textarea"],["stayCoords","座標","text",{ph:"37.5565, 126.9237",hint:"填了就會在地圖上顯示「宿」"}],["stayNote","備註（入住時間、門鎖密碼提示…）","textarea"]]};
   if(which==="groups"){const n=g=>S.items.filter(i=>i.kind==="prep"&&(i.group||"其他")===g).length;
@@ -574,24 +595,27 @@ document.addEventListener("click",async e=>{
   const go=t.closest("[data-goto]");if(go){goTab(go.dataset.goto);if(go.dataset.lseg)S.listSeg=go.dataset.lseg;render();window.scrollTo(0,0);return}
   const hd=t.closest("[data-hday]");if(hd){S.homeDay=+hd.dataset.hday;render();return}
   const pg=t.closest("[data-pseg]");if(pg){S.planSeg=pg.dataset.pseg;render();return}
-  const nw=t.closest("[data-new]");if(nw){const ty=nw.dataset.new;const pre={};if(ty==="places"){pre.day=nw.dataset.day||"0";pre.cat=nw.dataset.cat||"sight";if(nw.dataset.area)pre.area=nw.dataset.area}if(ty==="items")pre.kind=nw.dataset.kind||(S.listSeg==="shop"?"shop":"prep");if(ty==="flights"){pre.status="todo";pre.leg="去程";pre.who="a"}if(ty==="expenses"){pre.cur="KRW";pre.payer="a";pre.split="half";pre.day=String(tripDayToday()||0);if(nw.dataset.repay){const[d,c,amt]=nw.dataset.repay.split(":");Object.assign(pre,{title:"還款",payer:d,split:c,amount:amt})}}openSheet(ty,null,pre);return}
+  const nw=t.closest("[data-new]");if(nw){const ty=nw.dataset.new;const pre={};if(ty==="places"){pre.day=nw.dataset.day||"0";pre.cat=nw.dataset.cat||"sight";if(nw.dataset.area)pre.area=nw.dataset.area}if(ty==="items"){pre.kind=nw.dataset.kind||(S.listSeg==="shop"?"shop":"prep");if(nw.dataset.pid){pre.kind="shop";pre.placeIds=nw.dataset.pid}}if(ty==="flights"){pre.status="todo";pre.leg="去程";pre.who="a"}if(ty==="expenses"){pre.cur="KRW";pre.payer="a";pre.split="half";pre.day=String(tripDayToday()||0);if(nw.dataset.repay){const[d,c,amt]=nw.dataset.repay.split(":");Object.assign(pre,{title:"還款",payer:d,split:c,amount:amt})}}openSheet(ty,null,pre);return}
   const op=t.closest("[data-open]");if(op){const[ty,id]=op.dataset.open.split(":");openSheet(ty,id);return}
   const em=t.closest("[data-edit-meta]");if(em){openSheet("meta",em.dataset.editMeta);return}
   const mv=t.closest("[data-mv]");if(mv){const f=mv.closest(".field"),d=+mv.dataset.mv,o=d<0?f.previousElementSibling:f.nextElementSibling;if(o&&o.querySelector("[data-mv]")){d<0?o.before(f):o.after(f);mv.focus()}return}
-  const tg=t.closest("[data-toggle]");if(tg){const it=S.items.find(i=>i.id===tg.dataset.toggle);if(!it)return;it.done=!it.done;render();await save("items",it.id,{...it});return}
+  const tg=t.closest("[data-toggle]");if(tg){const it=S.items.find(i=>i.id===tg.dataset.toggle);if(!it)return;it.done=!it.done;render();if(tg.closest(".sheet")){tg.classList.toggle("on",it.done);tg.closest(".row").classList.toggle("done",it.done)}await save("items",it.id,{...it});return}
   const sgr=t.closest("[data-sgroup]");if(sgr){S.spotGroup=sgr.dataset.sgroup;render();return}
   const fa=t.closest("[data-filterall]");if(fa){if(S.spotGroup==="area"){const all=Object.keys(CATS).every(k=>S.mapCats.has(k));S.mapCats=new Set(all?[]:Object.keys(CATS))}else{const areas=[...new Set(S.places.map(areaOf))];const all=areas.every(a=>!S.areaOff.has(a));S.areaOff=new Set(all?areas:[])}render();return}
   const ma=t.closest("[data-maparea]");if(ma){const a=ma.dataset.maparea;S.areaOff.has(a)?S.areaOff.delete(a):S.areaOff.add(a);render();return}
   const mc=t.closest("[data-mapcat]");if(mc){const k=mc.dataset.mapcat;S.mapCats.has(k)?S.mapCats.delete(k):S.mapCats.add(k);render();return}
+  const sgp=t.closest("[data-shopgroup]");if(sgp){S.shopGroup=sgp.dataset.shopgroup;try{localStorage.setItem("trip.shopGroup",S.shopGroup)}catch(e){}render();return}
   const sg=t.closest("[data-seg]");if(sg){S.listSeg=sg.dataset.seg;try{localStorage.setItem("trip.listSeg",S.listSeg)}catch(e){}render();return}
   if(t.id==="delBtn"){if(!sheetState.del){sheetState.del=true;t.textContent="再按一次確定刪除";return}const{type,id}=sheetState;closeSheet();S[type]=S[type].filter(x=>x.id!==id);render();await send("deleteDoc",[type,id],"已刪除")}
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&sheetState)closeSheet()});
+document.addEventListener("change",e=>{if(e.target.name==="placeIds")e.target.closest(".chip").classList.toggle("on",e.target.checked)});
 document.addEventListener("input",e=>{const r=rate();if(e.target.id==="cvK"){const v=parseFloat(e.target.value.replace(/,/g,""));$("#cvT").value=isNaN(v)?"":(v/r).toFixed(0)}if(e.target.id==="cvT"){const v=parseFloat(e.target.value.replace(/,/g,""));$("#cvK").value=isNaN(v)?"":Math.round(v*r)}});
 document.addEventListener("submit",async e=>{
   if(e.target.id!=="sheetForm")return;e.preventDefault();const{type,id,cur}=sheetState;
   const data={...cur};delete data.id;
-  e.target.querySelectorAll("input,select,textarea").forEach(el=>{const k=el.id.slice(2);let v=el.value.trim();data[k]=v});
+  e.target.querySelectorAll("input,select,textarea").forEach(el=>{if(el.name==="placeIds"||!el.id)return;const k=el.id.slice(2);let v=el.value.trim();data[k]=v});
+  if(type==="items"&&e.target.querySelector("[name=placeIds]"))data.placeIds=[...e.target.querySelectorAll("[name=placeIds]:checked")].map(x=>x.value).join(",");
   if(type==="expenses"){data.amount=Number(String(data.amount).replace(/,/g,""));if(!(data.amount>0)){toast("金額請填大於 0 的數字");return}}
   if(type==="places")data.url="";
   if(type==="places"){const c=parseCoords(data.coords);if(data.coords&&!c){toast("座標格式看不懂，例：37.5446, 127.0557");return}delete data.coords;if(c){data.lat=c[0];data.lng=c[1]}else{delete data.lat;delete data.lng}if(!data.name){toast("請填名稱");return}}
