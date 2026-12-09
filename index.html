@@ -151,7 +151,7 @@ h2{font-size:21px;font-weight:600;margin:0;letter-spacing:-.01em}
 .pickbox{max-height:280px;overflow:auto;background:var(--card);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.pickday{font-size:12.5px;color:var(--muted);font-weight:600;margin-top:4px}
 .row .buy{font-size:12.5px;color:var(--pink-ink);background:var(--pink);border-radius:10px;padding:4px 9px;margin-top:6px;display:inline-block;overflow-wrap:anywhere}
 .plinks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.plink{border:0;font-size:12.5px;border-radius:999px;padding:5px 11px;background:var(--pink);color:var(--pink-ink);font-weight:600;text-align:left}
-.grp-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;background:none;border:0;padding:0;text-align:left;color:inherit}.grp-h .eyebrow{color:var(--ink);font-weight:600}
+.grp-h{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;background:none;border:0;padding:0;text-align:left;color:inherit}.grp-h .eyebrow{color:var(--ink);font-weight:600}
 
 /* day blocks */
 .day-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
@@ -178,6 +178,13 @@ h2{font-size:21px;font-weight:600;margin:0;letter-spacing:-.01em}
 .cardh b{font-size:19px;font-weight:600}
 
 /* spots: places grouped by area or category */
+.fold-h{display:flex;align-items:center;gap:8px;flex:1;min-width:0;background:none;border:0;padding:4px 0;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.fold-h .chev{width:18px;height:18px;flex:none;fill:none;stroke:var(--muted);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.fold-h.shut .chev{transform:rotate(-90deg)}
+.fold-t{flex:1;min-width:0}.fold-m{flex:none;white-space:nowrap}
+.fold-h .h2{font-size:21px;font-weight:600;letter-spacing:-.01em}.fold-h .h2 .cnt{font-size:14px;font-weight:600;color:var(--muted);margin-left:6px}
+.grp-h .fold-h .eyebrow{margin-top:0}.grp-h .seeall{flex:none;color:var(--link)}
+.foldbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px}.foldbar .seeall{color:var(--link)}
 .sec-h h2 .cnt{font-size:14px;font-weight:600;color:var(--muted);margin-left:6px}
 .row .pill{flex:none}
 .suggest{background:var(--mint);border-radius:22px;padding:14px 16px;font-size:14px}
@@ -315,6 +322,13 @@ function render(){renderTabs();const v=$("#view");v.innerHTML=({home:vHome,plan:
 const addBtn=(type,label,extra="")=>`<button class="add" data-w data-new="${type}" ${extra}>＋ ${label}</button>`;
 const loadingNote=()=>S.loaded?"":`<div class="empty">正在讀取共用資料…</div>`;
 const seeAll=(tab,label="看全部",extra="")=>`<button class="seeall" data-goto="${tab}" ${extra}>${label}</button>`;
+/* 收起／展開：收起的群組 key 存在 localStorage 的 trip.fold，各自的手機分開記 */
+S.fold=new Set();try{S.fold=new Set(JSON.parse(localStorage.getItem("trip.fold")||"[]"))}catch(e){}
+const isFold=k=>S.fold.has(k);
+function saveFold(){try{localStorage.setItem("trip.fold",JSON.stringify([...S.fold]))}catch(e){}}
+function foldBtn(k,inner,meta){const sh=isFold(k);return `<button class="fold-h ${sh?"shut":""}" data-fold="${esc(k)}" aria-expanded="${!sh}"><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><span class="fold-t">${inner}</span>${meta?`<span class="fold-m small muted">${meta}</span>`:""}</button>`}
+const foldBody=(k,html)=>isFold(k)?"":html;
+function foldAll(keys){if(!keys.length)return "";const all=keys.every(isFold);return `<button class="seeall small" data-foldall="${esc(keys.join("\n"))}">${all?"全部展開":"全部收起"}</button>`}
 function segBar(items,cur,attr){return `<div class="seg">${items.map(([k,l])=>`<button ${attr}="${k}" class="${cur===k?"on":""}">${l}</button>`).join("")}</div>`}
 
 /* ---------- home ---------- */
@@ -396,13 +410,15 @@ function vPlan(){
 function vDays(){
   const out=DAYS.map(d=>{const ps=S.places.filter(p=>p.day==d.n).sort(sortDay);const th=S.meta["theme"+d.n];
     const fixed=d.n===1?`<div class="small muted">抵達仁川機場後搭機場鐵路進市區，先到住宿寄放行李</div>`:d.n===4?`<div class="small muted">回程日：上午 11:40 起飛，市區到仁川機場約 1 小時，再留 2.5～3 小時辦退稅、報到</div>`:"";
-    return `<section class="sec"><div class="sec-h"><div class="day-h"><span class="d">${d.d}</span><span class="w">${d.w}・Day ${d.n}</span>${th?`<span class="theme">${esc(th)}</span>`:""}</div>${addBtn("places","加入",`data-day="${d.n}"`)}</div>${fixed}
-    <div class="timeline">${ps.length?(stayPlace()&&d.n!==1?legRow(stayPlace(),ps[0],"從住宿出發"):"")+ps.map((p,i)=>placeRow(p)+(ps[i+1]?legRow(p,ps[i+1],"往 "+ps[i+1].name):"")).join(""):`<div class="empty">這天還是空的。從下方挑地點，或按「加入」。</div>`}</div></section>`}).join("");
+    const fk="day:"+d.n;
+    return `<section class="sec"><div class="sec-h">${foldBtn(fk,`<span class="day-h"><span class="d">${d.d}</span><span class="w">${d.w}・Day ${d.n}</span>${th?`<span class="theme">${esc(th)}</span>`:""}</span>`,ps.length?ps.length+" 站":"")}${addBtn("places","加入",`data-day="${d.n}"`)}</div>${foldBody(fk,`${fixed}
+    <div class="timeline">${ps.length?(stayPlace()&&d.n!==1?legRow(stayPlace(),ps[0],"從住宿出發"):"")+ps.map((p,i)=>placeRow(p)+(ps[i+1]?legRow(p,ps[i+1],"往 "+ps[i+1].name):"")).join(""):`<div class="empty">這天還是空的。從下方挑地點，或按「加入」。</div>`}</div>`)}</section>`}).join("");
   const pool=S.places.filter(p=>!p.day||p.day=="0");
   const byCat=Object.keys(CATS).map(k=>[k,pool.filter(p=>p.cat===k)]).filter(x=>x[1].length);
-  return `${out}
-  <section class="sec"><div class="sec-h"><h2>還沒排進行程</h2>${addBtn("places","地點",'data-day="0"')}</div>
-  ${byCat.length?byCat.map(([k,arr])=>`<div class="eyebrow">${CATS[k].label}・${arr.length}</div><div class="list">${arr.map(p=>placeRow(p,false)).join("")}</div>`).join(""):`<div class="empty">所有地點都排好了。</div>`}</section>`;
+  const keys=[...DAYS.map(d=>"day:"+d.n),"pool"];
+  return `<div class="foldbar"><span class="small muted">點日期可以收起或展開</span>${foldAll(keys)}</div>${out}
+  <section class="sec"><div class="sec-h">${foldBtn("pool",`<span class="h2">還沒排進行程<span class="cnt">${pool.length}</span></span>`)}${addBtn("places","地點",'data-day="0"')}</div>
+  ${foldBody("pool",byCat.length?byCat.map(([k,arr])=>`<div class="eyebrow">${CATS[k].label}・${arr.length}</div><div class="list">${arr.map(p=>placeRow(p,false)).join("")}</div>`).join(""):`<div class="empty">所有地點都排好了。</div>`)}</section>`;
 }
 /* ---------- spots ---------- */
 /* 地點依「區域」欄位分組；區域沒填的放到最後。寫法一致（例如都寫「聖水洞」）才會在同一組。 */
@@ -426,10 +442,12 @@ function vSpots(){
   if(S.spotGroup==="area"){const m=new Map();ps.forEach(p=>{const a=areaOf(p);if(!m.has(a))m.set(a,[]);m.get(a).push(p)});
     groups=[...m].sort((x,y)=>(x[0]===NO_AREA)-(y[0]===NO_AREA)||y[1].length-x[1].length).map(([a,arr])=>({t:a,arr,add:a===NO_AREA?"":addBtn("places","加入",`data-day="0" data-area="${esc(a)}"`)}))}
   else groups=Object.keys(CATS).map(k=>({t:CATS[k].label,arr:ps.filter(p=>(p.cat||"sight")===k),add:addBtn("places","加入",`data-day="0" data-cat="${k}"`)})).filter(g=>g.arr.length);
-  const body=groups.length?groups.map(g=>`<section class="sec"><div class="sec-h"><h2>${esc(g.t)}<span class="cnt">${g.arr.length}</span></h2>${g.add}</div><div class="list">${g.arr.slice().sort(sortSpot).map(spotRow).join("")}</div></section>`).join(""):`<div class="empty" style="margin-top:16px">${S.places.length?(byArea?"沒有符合的地點，試試多選幾個種類。":"沒有符合的地點，試試多選幾個地區。"):"還沒有地點，按下方「＋」新增。"}</div>`;
+  groups.forEach(g=>g.k="spot:"+S.spotGroup+":"+g.t);
+  const body=groups.length?groups.map(g=>`<section class="sec"><div class="sec-h">${foldBtn(g.k,`<span class="h2">${esc(g.t)}<span class="cnt">${g.arr.length}</span></span>`)}${g.add}</div>${foldBody(g.k,`<div class="list">${g.arr.slice().sort(sortSpot).map(spotRow).join("")}</div>`)}</section>`).join(""):`<div class="empty" style="margin-top:16px">${S.places.length?(byArea?"沒有符合的地點，試試多選幾個種類。":"沒有符合的地點，試試多選幾個地區。"):"還沒有地點，按下方「＋」新增。"}</div>`;
   return `${loadingNote()}${segBar([["area","依地區"],["cat","依種類"]],S.spotGroup,"data-sgroup")}
   <div class="chips" style="margin-top:12px">${catChips}</div>
   <div class="sec-h" style="margin-top:14px"><span class="small muted">共 ${ps.length} 個地點・點一下可以看導航</span>${addBtn("places","地點",'data-day="0"')}</div>
+  <div class="foldbar" style="margin-top:6px"><span class="small muted">點標題可以收起或展開</span>${foldAll(groups.map(g=>g.k))}</div>
   ${body}
   <div style="margin-top:22px">${suggestHtml()}</div>`;
 }
@@ -464,14 +482,15 @@ function vList(){
   if(S.listSeg==="info")return `${loadingNote()}${seg}${vInfo()}<button class="cta" data-w data-new="notes">新增筆記</button>`;
   const arr=S.items.filter(i=>i.kind===S.listSeg).sort((a,b)=>(a.done?1:0)-(b.done?1:0)||(a.order||0)-(b.order||0));
   const done=arr.filter(i=>i.done).length;
-  let top,body;
+  let top,body,fkeys=[];
   if(S.listSeg==="prep"){
     const groups=prepGroups().filter(g=>arr.some(i=>(i.group||"其他")===g));
     const rows=groups.map(g=>{const gi=arr.filter(i=>(i.group||"其他")===g);return {label:g,pct:Math.round(gi.filter(i=>i.done).length/gi.length*100)}});
     top=`<div class="bignum"><div class="n">${done}<small> / ${arr.length}</small></div><p>出發前的準備，一項一項打勾吧。</p></div>
     ${rows.length?`<div class="card" style="margin-top:22px"><div class="sec-h" style="margin:0;align-items:flex-start"><div class="cardh"><b>分類進度</b><span class="small muted">每一類完成了多少</span></div><button class="seeall" data-w data-edit-meta="groups" style="color:var(--link)">編輯分類</button></div>${pbars(rows)}</div>`:""}`;
     const open=groups.filter(g=>arr.some(i=>!i.done&&(i.group||"其他")===g));
-    body=open.map(g=>`<div class="eyebrow">${esc(g)}</div><div class="list">${arr.filter(i=>!i.done&&(i.group||"其他")===g).map(i=>itemRow(i)).join("")}</div>`).join("")+(done?`<div class="eyebrow">已完成・${done}</div><div class="list">${arr.filter(i=>i.done).map(i=>itemRow(i)).join("")}</div>`:"");
+    fkeys=[...open.map(g=>"prep:"+g),...(done?["prep:done"]:[])];
+    body=open.map(g=>{const gi=arr.filter(i=>!i.done&&(i.group||"其他")===g);return `<div class="grp-h">${foldBtn("prep:"+g,`<span class="eyebrow">${esc(g)}</span>`,gi.length+" 項")}</div>${foldBody("prep:"+g,`<div class="list">${gi.map(i=>itemRow(i)).join("")}</div>`)}`}).join("")+(done?`<div class="grp-h">${foldBtn("prep:done",`<span class="eyebrow">已完成</span>`,done+" 項")}</div>${foldBody("prep:done",`<div class="list">${arr.filter(i=>i.done).map(i=>itemRow(i)).join("")}</div>`)}`:"");
   }else{
     const sum=w=>arr.filter(i=>w==="all"||i.who===w).reduce((a,i)=>a+(+i.price||0)*(+i.qty||1),0);
     top=`<div class="bignum"><div class="n">${fmtK(sum("all"))}</div><p>購物預算合計・約 ${fmtT(sum("all")/rate())}</p></div>
@@ -479,12 +498,13 @@ function vList(){
     if(S.shopGroup==="place"){
       const pids=[...new Set(arr.flatMap(pidsOf))].map(placeById).sort(sortSpot);
       const free=arr.filter(i=>!pidsOf(i).length);
-      body=pids.map(p=>{const its=arr.filter(i=>pidsOf(i).includes(p.id));const left=its.filter(i=>!i.done).length;return `<button class="grp-h" data-open="places:${p.id}"><span class="eyebrow">📍 ${esc(whenOf(p))}・${esc(p.name)}</span><span class="small muted">${left?"還有 "+left+" 項":"都買好了"}</span></button><div class="list">${its.map(i=>itemRow(i,p.id)).join("")}</div>`}).join("")
-        +(free.length?`<div class="grp-h"><span class="eyebrow">沒指定地點・路過就買</span><span class="small muted">${free.filter(i=>!i.done).length} 項</span></div><div class="list">${free.map(i=>itemRow(i)).join("")}</div>`:"");
+      fkeys=[...pids.map(p=>"shop:"+p.id),...(free.length?["shop:free"]:[])];
+      body=pids.map(p=>{const its=arr.filter(i=>pidsOf(i).includes(p.id));const left=its.filter(i=>!i.done).length;const k="shop:"+p.id;return `<div class="grp-h">${foldBtn(k,`<span class="eyebrow">📍 ${esc(whenOf(p))}・${esc(p.name)}</span>`,left?"還有 "+left+" 項":"都買好了")}<button class="seeall small" data-open="places:${p.id}">行程 ›</button></div>${foldBody(k,`<div class="list">${its.map(i=>itemRow(i,p.id)).join("")}</div>`)}`}).join("")
+        +(free.length?`<div class="grp-h">${foldBtn("shop:free",`<span class="eyebrow">沒指定地點・路過就買</span>`,free.filter(i=>!i.done).length+" 項")}</div>${foldBody("shop:free",`<div class="list">${free.map(i=>itemRow(i)).join("")}</div>`)}`:"");
     }else body=`<div class="list">${arr.map(i=>itemRow(i)).join("")}</div>`;
   }
   return `${loadingNote()}${seg}${top}
-  <section class="sec"><div class="sec-h"><h2>${S.listSeg==="prep"?"待辦":"想買的東西"}</h2><span class="small muted">完成 ${done} / ${arr.length}</span></div>${S.listSeg==="shop"?`<div style="margin-bottom:12px">${segBar([["place","依地點"],["all","全部"]],S.shopGroup,"data-shopgroup")}</div>`:""}${arr.length?body:`<div class="empty">清單是空的。</div>`}</section>
+  <section class="sec"><div class="sec-h"><h2>${S.listSeg==="prep"?"待辦":"想買的東西"}</h2><span class="small muted">完成 ${done} / ${arr.length}</span></div>${S.listSeg==="shop"?`<div style="margin-bottom:12px">${segBar([["place","依地點"],["all","全部"]],S.shopGroup,"data-shopgroup")}</div>`:""}${fkeys.length?`<div class="foldbar" style="margin-top:0"><span class="small muted">點標題可以收起或展開</span>${foldAll(fkeys)}</div>`:""}${arr.length?body:`<div class="empty">清單是空的。</div>`}</section>
   <button class="cta" data-w data-new="items" data-kind="${S.listSeg}">${S.listSeg==="prep"?"新增準備項目":"新增想買的東西"}</button>`;
 }
 /* 行前準備的分類：存在設定的 prepGroups（一行一個）。還沒設定過就用項目現有的分類。 */
@@ -596,6 +616,8 @@ document.addEventListener("click",async e=>{
   const hd=t.closest("[data-hday]");if(hd){S.homeDay=+hd.dataset.hday;render();return}
   const pg=t.closest("[data-pseg]");if(pg){S.planSeg=pg.dataset.pseg;render();return}
   const nw=t.closest("[data-new]");if(nw){const ty=nw.dataset.new;const pre={};if(ty==="places"){pre.day=nw.dataset.day||"0";pre.cat=nw.dataset.cat||"sight";if(nw.dataset.area)pre.area=nw.dataset.area}if(ty==="items"){pre.kind=nw.dataset.kind||(S.listSeg==="shop"?"shop":"prep");if(nw.dataset.pid){pre.kind="shop";pre.placeIds=nw.dataset.pid}}if(ty==="flights"){pre.status="todo";pre.leg="去程";pre.who="a"}if(ty==="expenses"){pre.cur="KRW";pre.payer="a";pre.split="half";pre.day=String(tripDayToday()||0);if(nw.dataset.repay){const[d,c,amt]=nw.dataset.repay.split(":");Object.assign(pre,{title:"還款",payer:d,split:c,amount:amt})}}openSheet(ty,null,pre);return}
+  const fd=t.closest("[data-fold]");if(fd){const k=fd.dataset.fold;S.fold.has(k)?S.fold.delete(k):S.fold.add(k);saveFold();render();return}
+  const fl=t.closest("[data-foldall]");if(fl){const ks=fl.dataset.foldall.split("\n");const all=ks.every(isFold);ks.forEach(k=>all?S.fold.delete(k):S.fold.add(k));saveFold();render();return}
   const op=t.closest("[data-open]");if(op){const[ty,id]=op.dataset.open.split(":");openSheet(ty,id);return}
   const em=t.closest("[data-edit-meta]");if(em){openSheet("meta",em.dataset.editMeta);return}
   const mv=t.closest("[data-mv]");if(mv){const f=mv.closest(".field"),d=+mv.dataset.mv,o=d<0?f.previousElementSibling:f.nextElementSibling;if(o&&o.querySelector("[data-mv]")){d<0?o.before(f):o.after(f);mv.focus()}return}
